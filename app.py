@@ -3,8 +3,9 @@ import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
 import plotly.express as px
-from sklearn.limportinear_model import LinearRegression
-from streamlit_oauth import OAuth2Component
+import requests
+import urllib.parse
+from sklearn.linear_model import LinearRegression
 
 # ==========================================
 # 1. PAGE CONFIG & ULTRA-MODERN GLASS UI
@@ -45,6 +46,19 @@ st.markdown("""
         font-size: 0.95rem;
         margin-bottom: 15px;
     }
+    .google-btn {
+        display: inline-block;
+        width: 100%;
+        text-align: center;
+        background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+        color: white !important;
+        text-decoration: none !important;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 1.05rem;
+        padding: 0.85rem 1.3rem;
+        box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
+    }
     .stButton>button {
         background: linear-gradient(90deg, #3b82f6, #8b5cf6);
         color: white;
@@ -52,11 +66,6 @@ st.markdown("""
         border-radius: 12px;
         font-weight: 700;
         padding: 0.6rem 1.3rem;
-        transition: all 0.25s ease;
-    }
-    .stButton>button:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 6px 20px rgba(139, 92, 246, 0.45);
     }
     section[data-testid="stSidebar"] {
         background-color: rgba(15, 23, 42, 0.95);
@@ -66,19 +75,34 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ==========================================
-# 2. SECURE GOOGLE OAUTH 2.0 & DEMO GATE
+# 2. STABLE GOOGLE OAUTH 2.0 LOGIN (NO LOOP)
 # ==========================================
 CLIENT_ID = st.secrets.get("GOOGLE_CLIENT_ID", "")
 CLIENT_SECRET = st.secrets.get("GOOGLE_CLIENT_SECRET", "")
-AUTHORIZE_URL = "https://" + "accounts." + "google." + "com/o/oauth2/v2/auth"
-TOKEN_URL = "https://" + "oauth2." + "googleapis." + "com/token"
 REDIRECT_URI = "http://localhost:8501"
+AUTH_BASE = "https://" + "accounts." + "google." + "com/o/oauth2/v2/auth"
+TOKEN_ENDPOINT = "https://" + "oauth2." + "googleapis." + "com/token"
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False
 
+# Handle Google Redirect Callback Code Once
+if "code" in st.query_params and not st.session_state.authenticated:
+    auth_code = st.query_params["code"]
+    token_res = requests.post(TOKEN_ENDPOINT, data={
+        "code": auth_code,
+        "client_id": CLIENT_ID,
+        "client_secret": CLIENT_SECRET,
+        "redirect_uri": REDIRECT_URI,
+        "grant_type": "authorization_code"
+    }).json()
+    if "access_token" in token_res:
+        st.session_state.authenticated = True
+        st.query_params.clear()
+        st.rerun()
+
 if not st.session_state.authenticated:
-    col_l, col_m, col_r = st.columns([1, 2.2, 1])
+    col_l, col_m, col_r = st.columns(list((1, 2.2, 1)))
     with col_m:
         st.markdown("""
         <div class="glass-card" style="text-align:center; margin-top:60px;">
@@ -90,20 +114,16 @@ if not st.session_state.authenticated:
         """, unsafe_allow_html=True)
 
         if CLIENT_ID and CLIENT_SECRET:
-            oauth2 = OAuth2Component(CLIENT_ID, CLIENT_SECRET, AUTHORIZE_URL, TOKEN_URL, TOKEN_URL, "")
-            result = oauth2.authorize_button(
-                name="Continue with Google Account",
-                icon="https://google.com",
-                redirect_uri=REDIRECT_URI,
-                scope="openid email profile",
-                key="google_login_btn",
-                use_container_width=True
-            )
-            if result and "token" in result:
-                st.session_state.authenticated = True
-                st.rerun()
+            params = urllib.parse.urlencode({
+                "client_id": CLIENT_ID,
+                "redirect_uri": REDIRECT_URI,
+                "response_type": "code",
+                "scope": "openid email profile",
+                "prompt": "select_account"
+            })
+            login_url = f"{AUTH_BASE}?{params}"
+            st.markdown(f'<a href="{login_url}" target="_self" class="google-btn">🔐 Continue with Google Account</a>', unsafe_allow_html=True)
         else:
-            st.info("🛡️ **Security Note:** `.streamlit/secrets.toml`-la Google OAuth keys add panna real Google Login enable aagum. Ippo direct-a check panna keela click pannunga:")
             if st.button("🚀 Launch EduPredict Pro Dashboard", use_container_width=True):
                 st.session_state.authenticated = True
                 st.rerun()
